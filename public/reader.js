@@ -47,7 +47,7 @@ body.voice #reader{display:none!important}
 
   const el = (t, props = {}, kids = []) => { const e = document.createElement(t); Object.assign(e, props); for (const k of [].concat(kids)) e.append(k); return e; };
   const root = el('div', { id: 'reader', role: 'dialog', 'aria-label': 'Board paper reader' });
-  root.innerHTML = `<div id="rhead"><button id="rclose" type="button">✕ Close</button><select id="rsel2" aria-label="Board paper"></select><button id="rprev" type="button" aria-label="Previous page">‹</button><span id="rpage"></span><button id="rnext" type="button" aria-label="Next page">›</button><button id="rzout" type="button" aria-label="Smaller">−</button><button id="rzin" type="button" aria-label="Larger">+</button></div>
+  root.innerHTML = `<div id="rhead"><button id="rclose" type="button">✕ Close</button><select id="rsel2" aria-label="Board paper"></select><button id="rsort" type="button" title="Change the order of the paper list"></button><button id="rprev" type="button" aria-label="Previous page">‹</button><span id="rpage"></span><button id="rnext" type="button" aria-label="Next page">›</button><button id="rzout" type="button" aria-label="Smaller">−</button><button id="rzin" type="button" aria-label="Larger">+</button></div>
 <div id="rtools"><button id="rcom" type="button">💬 Comment on this page</button><button id="rqst" type="button">❓ Question on this page</button><button id="rmarks" type="button">📋 My remarks</button><button id="rsendbtn" type="button">✉ Send my questions</button></div>
 <div id="rbody"></div><div id="rpick" style="display:none"></div>
 <div id="rpanel"><div class="winhead" style="display:flex;justify-content:space-between;align-items:center;padding:6px 10px;border-bottom:1px solid var(--line)"><b>My remarks on this paper</b><label style="font-size:.8rem;display:flex;align-items:center;gap:4px"><input type="checkbox" id="rqonly"> Questions only</label><button id="rpx" type="button" aria-label="Close list">×</button></div><div id="rlist"></div></div>
@@ -79,11 +79,22 @@ body.voice #reader{display:none!important}
   async function openList() {
     footHeight(); root.classList.add('show'); R = null; $r('#rbody').style.display = 'none'; $r('#rtools').style.display = 'none'; $r('#rpick').style.display = 'block'; $r('#rpage').textContent = '';
     try { papersCache = (await j('/api/board/papers')).papers; } catch (e) { $r('#rpick').textContent = e.message; return; }
-    const sel = $r('#rsel2'); sel.innerHTML = '<option value="">Choose a paper…</option>' + papersCache.map(p => `<option value="${p.id}"${p.has_pdf ? '' : ' disabled'}>${esc2(label(p))}${p.has_pdf ? '' : ' (no reading copy yet)'}</option>`).join('');
+    showList();
+  }
+  // Order of the drop-down and the list: newest addition first, or A to Z. Only the display is sorted; papersCache keeps the server's newest-month order, which "open the board pack" relies on.
+  let sortBy = 'added'; try { if (localStorage.getItem('boardSort') === 'alpha') sortBy = 'alpha'; } catch (e) {}
+  const byName = (a, b) => label(a).localeCompare(label(b), undefined, { numeric: true, sensitivity: 'base' });
+  const sortedPapers = () => [...papersCache].sort(sortBy === 'alpha' ? byName : (a, b) => String(b.loaded_at).localeCompare(String(a.loaded_at)) || byName(a, b));
+  const added = p => sortBy === 'added' && p.loaded_at ? ' · added ' + new Date(p.loaded_at).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+  const sortText = () => { $r('#rsort').textContent = sortBy === 'alpha' ? 'Sort: A–Z' : 'Sort: Date added'; };
+  function showList() {
+    sortText(); const list = sortedPapers();
+    const sel = $r('#rsel2'); const chosen = sel.value; sel.innerHTML = '<option value="">Choose a paper…</option>' + list.map(p => `<option value="${p.id}"${p.has_pdf ? '' : ' disabled'}>${esc2(label(p) + added(p))}${p.has_pdf ? '' : ' (no reading copy yet)'}</option>`).join('');
     const box = $r('#rpick'); box.innerHTML = '';
     if (!papersCache.length) box.textContent = 'No board papers have been loaded yet.';
     if (papersCache.some(p => !p.has_pdf)) box.appendChild(el('p', { className: 'hint', style: 'margin:0 0 10px', textContent: 'Greyed-out papers were loaded before reading copies were kept, so they cannot open here yet. Load each one\'s PDF again (Admin → Board papers) and it will open here. Marks you already made on it are kept.' }));
-    for (const p of papersCache) { const b = el('button', { type: 'button', textContent: label(p) + (p.has_pdf ? '' : '  (no reading copy yet)') + (p.marks ? '  · ' + p.marks + ' marks' : '') }); b.disabled = !p.has_pdf; b.onclick = () => openPaper(p.id); box.append(b); }
+    for (const p of list) { const b = el('button', { type: 'button', textContent: label(p) + added(p) + (p.has_pdf ? '' : '  (no reading copy yet)') + (p.marks ? '  · ' + p.marks + ' marks' : '') }); b.disabled = !p.has_pdf; b.onclick = () => openPaper(p.id); box.append(b); }
+    if (R) sel.value = String(R.id); else if (chosen) sel.value = chosen;
   }
   const esc2 = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const label = p => (p.title || p.file_name.replace(/\.pdf$/i, '')) + (p.month ? ' (' + p.month + ')' : '');
@@ -304,6 +315,7 @@ body.voice #reader{display:none!important}
   // ----- header controls -----
   function close() { document.body.classList.remove('reading'); root.classList.remove('show'); bar.style.display = 'none'; $r('#rpanel').classList.remove('show'); $r('#rpop').style.display = 'none'; $r('#rsend').style.display = 'none'; R = null; $r('#rbody').innerHTML = ''; }
   $r('#rclose').onclick = close;
+  sortText(); $r('#rsort').onclick = () => { sortBy = sortBy === 'alpha' ? 'added' : 'alpha'; try { localStorage.setItem('boardSort', sortBy); } catch (e) {} showList(); };
   $r('#rsel2').onchange = e => { if (e.target.value) openPaper(+e.target.value); };
   $r('#rprev').onclick = () => R && setCur(R.cur - 1, true); $r('#rnext').onclick = () => R && setCur(R.cur + 1, true);
   $r('#rzin').onclick = () => { if (R) { R.zoom = Math.min(2.5, R.zoom + 0.2); layout(); } }; $r('#rzout').onclick = () => { if (R) { R.zoom = Math.max(0.6, R.zoom - 0.2); layout(); } };

@@ -99,7 +99,7 @@ app.get('/api/org', A.need('user'), A.allow('org'), async (req, res) => {
   res.json({ people: r.rows });
 });
 // ---- map ----
-const VERSION = '1.19.12'; // shown beside the title so you can see which version is live
+const VERSION = '1.19.13'; // shown beside the title so you can see which version is live
 app.get('/api/config', A.need('user'), (req, res) => { res.set('Cache-Control', 'no-store'); res.json({ mapsKey: process.env.GOOGLE_MAPS_API_KEY || null, version: VERSION }); });
 app.get('/api/map-points', A.need('user'), A.allow('sales'), async (req, res) => {
   const ids = String(req.query.ids || '').split(',').map(Number).filter(n => Number.isInteger(n) && n > 0).slice(0, 300); const brand = req.query.brand ? String(req.query.brand) : null;
@@ -481,7 +481,7 @@ async function startup() {
   try { const n = (await q("SELECT count(*) FILTER (WHERE active) a, count(*) FILTER (WHERE active AND role='admin') ad FROM app_users")).rows[0];
     console.log('sign-in mode: ' + (A.smsMode() ? 'code by ' + A.channel() : 'password only') + '; active users ' + n.a + ', admins ' + n.ad + '; ADMIN_EMAIL ' + (process.env.ADMIN_EMAIL ? 'set' : 'NOT set') + '; SMTP_USER ' + (process.env.SMTP_USER ? 'set' : 'NOT set') + '; SMTP_PASS ' + (process.env.SMTP_PASS ? 'set' : 'NOT set')); } catch (e) { console.error('status line failed:', e.message); }
   NOTES.startAlerts();
-  app.listen(port, () => console.log('C8 Ask on :' + port));
+  app.listen(port, () => console.log('C8 Ask v' + VERSION + ' on :' + port));
 }
 if (require.main === module) startup();
 module.exports = app;

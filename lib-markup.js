@@ -15,7 +15,7 @@ function unpack(uid, s) { try { const o = JSON.parse(N.dec(uid, s, 'mark')); ret
 
 async function paperOf(id) { const r = await q('SELECT id, file_name, title, doc_type, to_char(period,\'YYYY-MM\') AS month, meeting_date, page_count FROM board_docs WHERE id=$1', [id]); return r.rows[0] || null; }
 async function papers(uid) {
-  const r = await q(`SELECT d.id, d.file_name, d.title, d.doc_type, to_char(d.period,'YYYY-MM') AS month, d.meeting_date, d.page_count, (p.file_name IS NOT NULL) AS has_pdf,
+  const r = await q(`SELECT d.id, d.file_name, d.title, d.doc_type, to_char(d.period,'YYYY-MM') AS month, d.meeting_date, d.page_count, d.loaded_at, (p.file_name IS NOT NULL) AS has_pdf,
       (SELECT count(*)::int FROM board_marks m WHERE m.user_id=$1 AND m.paper=d.file_name) AS marks
     FROM board_docs d LEFT JOIN board_pdfs p ON p.file_name=d.file_name ORDER BY d.period DESC NULLS LAST, d.file_name`, [uid]);
   return r.rows;

@@ -722,6 +722,7 @@ let pass = 0; const t = async (n, f) => { try { await f(); pass++; console.log('
     const A1 = await mkU('ba@example.com', 'board', 'Alice Director'), C1 = await mkU('bc@example.com', 'board', 'Carl Chief'), B1 = await mkU('bb@example.com', 'operations', 'Bob Ops');
     const J = (c, m, body) => ({ method: m, headers: { cookie: c, 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
     const id = (await call('/api/board/papers', { headers: { cookie: A1 } })).body.papers.find(x => x.file_name === name).id;
+    assert.ok((await call('/api/board/papers', { headers: { cookie: A1 } })).body.papers.every(x => x.loaded_at), 'each paper carries the date it was added, for sorting');
     assert.strictEqual((await call('/api/board/papers', { headers: { cookie: B1 } })).status, 403, 'operations class cannot open board papers');
     assert.strictEqual((await call('/api/board/papers')).status, 401);
     const pr = await fetch(base + '/api/board/' + id + '/pdf', { headers: { cookie: A1 } }); assert.strictEqual(pr.status, 200); assert.match(pr.headers.get('content-type'), /pdf/); assert.match(pr.headers.get('cache-control'), /no-store/); assert.strictEqual((await pr.arrayBuffer()).byteLength, pdf.length);
