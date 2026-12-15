@@ -25,8 +25,8 @@ function cleanRects(rects) {
   return rects.slice(0, 80).map(r => Array.isArray(r) ? r.slice(0, 4).map(Number) : null).filter(r => r && r.length === 4 && r.every(Number.isFinite) && r[0] >= -0.05 && r[1] >= -0.05 && r[2] > 0 && r[3] > 0 && r[2] <= 1.1 && r[3] <= 1.1).map(r => r.map(v => Math.round(v * 10000) / 10000));
 }
 async function listMarks(uid, paper) {
-  const r = await q('SELECT id, page, kind, color, question, rects, body_enc, created_at FROM board_marks WHERE user_id=$1 AND paper=$2 ORDER BY page, id', [uid, paper]);
-  return r.rows.map(x => ({ id: x.id, page: x.page, kind: x.kind, color: x.color, question: x.question, rects: x.rects, ...unpack(uid, x.body_enc), created_at: x.created_at }));
+  const r = await q('SELECT id, page, kind, color, question, rects, pin, body_enc, created_at FROM board_marks WHERE user_id=$1 AND paper=$2 ORDER BY page, id', [uid, paper]);
+  return r.rows.map(x => ({ id: x.id, page: x.page, kind: x.kind, color: x.color, question: x.question, rects: x.rects, pin: x.pin, ...unpack(uid, x.body_enc), created_at: x.created_at }));
 }
 async function addMark(uid, doc, m) {
   if (!KINDS.includes(m.kind)) throw new Error('Unknown kind of mark');
@@ -41,6 +41,7 @@ async function editMark(uid, id, m) {
   const r = await q('SELECT body_enc, question, color FROM board_marks WHERE id=$1 AND user_id=$2', [id, uid]); const x = r.rows[0]; if (!x) return 0;
   const cur = unpack(uid, x.body_enc); const comment = m.comment !== undefined ? String(m.comment).trim().slice(0, MAXTXT) : cur.comment;
   const color = m.color !== undefined ? (COLORS.includes(m.color) ? m.color : x.color) : x.color;
+  if (m.pin !== undefined) { const p = m.pin; if (Array.isArray(p) && p.length === 2 && p.every(v => typeof v === 'number' && v >= 0 && v <= 1)) await q('UPDATE board_marks SET pin=$3 WHERE id=$1 AND user_id=$2', [id, uid, JSON.stringify(p.map(v => Math.round(v * 10000) / 10000))]); }
   return (await q('UPDATE board_marks SET body_enc=$3, question=$4, color=$5 WHERE id=$1 AND user_id=$2', [id, uid, pack(uid, cur.quote, comment), m.question !== undefined ? !!m.question : x.question, color])).rowCount;
 }
 const delMark = (uid, id) => q('DELETE FROM board_marks WHERE id=$1 AND user_id=$2', [id, uid]).then(r => r.rowCount);

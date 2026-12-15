@@ -23,6 +23,12 @@
 .rm.strike{background:linear-gradient(transparent 46%,#d00 46%,#d00 56%,transparent 56%)}
 .rpin{position:absolute;pointer-events:auto;min-width:26px;min-height:26px;padding:0 4px;border-radius:13px;border:1px solid #888;background:#fff8c4;color:#222;font-size:.75rem;line-height:24px;cursor:pointer;z-index:2}
 .rpin.q{background:#ffd9d2;border-color:#d00}
+.rpin{touch-action:none;user-select:none;-webkit-user-select:none}
+.rpin.drag{cursor:grabbing;box-shadow:0 4px 14px rgba(0,0,0,.45);z-index:5}
+#rgrid{position:absolute;left:0;right:0;bottom:0;z-index:20;overflow:auto;-webkit-overflow-scrolling:touch;background:var(--line);padding:10px;display:none;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;align-content:start}
+#rgrid button{display:block;padding:4px;border:3px solid transparent;border-radius:8px;background:var(--card);color:inherit;font:inherit;font-size:.8rem;cursor:pointer}
+#rgrid button.cur{border-color:var(--accent,#b3261e)}
+#rgrid canvas{display:block;width:100%;height:auto;background:#fff;margin-bottom:4px}
 #rsel{position:fixed;display:none;z-index:40;background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:0 6px 24px rgba(0,0,0,.35);padding:4px;gap:4px;flex-wrap:wrap;max-width:340px;user-select:none;-webkit-user-select:none}
 #rsel button{min-height:40px;min-width:40px;padding:0 8px;font-size:.85rem}
 #rsel .dot{width:34px;height:34px;border-radius:50%;border:2px solid #666;padding:0}#rsel .ring{width:34px;height:34px;border-radius:50%;background:none;padding:0;border-width:4px;border-style:solid}#rsel .ring.yellow{border-color:#e6c200}#rsel .ring.green{border-color:#1fae3d}#rsel .ring.amber{border-color:#f5a800}#rsel .ring.red{border-color:#e00}#rsel #rsent.on{background:#2b6cb0;color:#fff}
@@ -48,8 +54,8 @@ body.voice #reader{display:none!important}
   const el = (t, props = {}, kids = []) => { const e = document.createElement(t); Object.assign(e, props); for (const k of [].concat(kids)) e.append(k); return e; };
   const root = el('div', { id: 'reader', role: 'dialog', 'aria-label': 'Board paper reader' });
   root.innerHTML = `<div id="rhead"><button id="rclose" type="button">✕ Close</button><select id="rsel2" aria-label="Board paper"></select><button id="rsort" type="button" title="Change the order of the paper list"></button><button id="rprev" type="button" aria-label="Previous page">‹</button><span id="rpage"></span><button id="rnext" type="button" aria-label="Next page">›</button><button id="rzout" type="button" aria-label="Smaller">−</button><button id="rzin" type="button" aria-label="Larger">+</button></div>
-<div id="rtools"><button id="rcom" type="button">💬 Comment on this page</button><button id="rqst" type="button">❓ Question on this page</button><button id="rmarks" type="button">📋 My remarks</button><button id="rsendbtn" type="button">✉ Send my questions</button></div>
-<div id="rbody"></div><div id="rpick" style="display:none"></div>
+<div id="rtools"><button id="rthumbs" type="button" aria-pressed="false">▦ All pages</button><button id="rcom" type="button">💬 Comment on this page</button><button id="rqst" type="button">❓ Question on this page</button><button id="rmarks" type="button">📋 My remarks</button><button id="rsendbtn" type="button">✉ Send my questions</button></div>
+<div id="rbody"></div><div id="rgrid"></div><div id="rpick" style="display:none"></div>
 <div id="rpanel"><div class="winhead" style="display:flex;justify-content:space-between;align-items:center;padding:6px 10px;border-bottom:1px solid var(--line)"><b>My remarks on this paper</b><label style="font-size:.8rem;display:flex;align-items:center;gap:4px"><input type="checkbox" id="rqonly"> Questions only</label><button id="rpx" type="button" aria-label="Close list">×</button></div><div id="rlist"></div></div>
 <div id="rpop"><div class="quote" id="rpquote"></div><textarea id="rptext" placeholder="Type, or tap the microphone and speak…" aria-label="Comment"></textarea><div id="rpstat" aria-live="polite" style="font-size:.85rem;color:var(--mute,#666)"></div><div style="display:flex;gap:6px;flex-wrap:wrap"><button id="rpmic" type="button">🎤 Speak</button><label style="display:flex;align-items:center;gap:6px"><input type="checkbox" id="rpq"> This is a question</label><span style="flex:1"></span><button id="rpcancel" type="button">Cancel</button><button class="primary" id="rpsave" type="button">Save</button></div></div>
 <div id="rsend"><b>Send my questions</b><label>To <select id="rsto"></select></label><pre id="rsprev"></pre><div style="display:flex;gap:6px;justify-content:flex-end"><button id="rscancel" type="button">Cancel</button><button id="rspreview" type="button">Preview</button><button class="primary" id="rsgo" type="button" disabled>Send</button></div></div>
@@ -77,7 +83,7 @@ body.voice #reader{display:none!important}
   addEventListener('resize', () => { if (root.classList.contains('show')) footHeight(); });
 
   async function openList() {
-    footHeight(); root.classList.add('show'); R = null; $r('#rbody').style.display = 'none'; $r('#rtools').style.display = 'none'; $r('#rpick').style.display = 'block'; $r('#rpage').textContent = '';
+    hideGrid(); footHeight(); root.classList.add('show'); R = null; $r('#rbody').style.display = 'none'; $r('#rtools').style.display = 'none'; $r('#rpick').style.display = 'block'; $r('#rpage').textContent = '';
     try { papersCache = (await j('/api/board/papers')).papers; } catch (e) { $r('#rpick').textContent = e.message; return; }
     showList();
   }
@@ -100,7 +106,7 @@ body.voice #reader{display:none!important}
   const label = p => (p.title || p.file_name.replace(/\.pdf$/i, '')) + (p.month ? ' (' + p.month + ')' : '');
 
   async function openPaper(id) {
-    footHeight(); root.classList.add('show'); $r('#rpick').style.display = 'none'; $r('#rbody').style.display = 'block'; $r('#rtools').style.display = 'flex';
+    hideGrid(); $r('#rgrid').innerHTML = ''; footHeight(); root.classList.add('show'); $r('#rpick').style.display = 'none'; $r('#rbody').style.display = 'block'; $r('#rtools').style.display = 'flex';
     $r('#rsel2').value = String(id); $r('#rbody').innerHTML = '<div style="padding:20px">Opening…</div>';
     try {
       const lib = await loadLib(); const pdf = await lib.getDocument({ url: '/api/board/' + id + '/pdf', withCredentials: true }).promise;
@@ -135,6 +141,32 @@ body.voice #reader{display:none!important}
   function setCur(n, scroll) { n = Math.max(1, Math.min(R.pdf.numPages, n)); R.cur = n; $r('#rpage').textContent = n + ' / ' + R.pdf.numPages; if (scroll) R.pages[n - 1].d.scrollIntoView({ block: 'start' }); }
   $r('#rbody').addEventListener('scroll', () => { if (!R) return; const top = $r('#rbody').getBoundingClientRect().top; for (const p of R.pages) { const b = p.d.getBoundingClientRect(); if (b.bottom > top + 60) { if (R.cur !== p.n) { R.cur = p.n; $r('#rpage').textContent = p.n + ' / ' + R.pdf.numPages; } break; } } }, { passive: true });
 
+  // ----- all pages as thumbnails: tap one to jump to it -----
+  let thumbIo = null;
+  function hideGrid() { $r('#rgrid').style.display = 'none'; $r('#rthumbs').setAttribute('aria-pressed', 'false'); $r('#rthumbs').textContent = '▦ All pages'; }
+  function buildGrid() {
+    const g = $r('#rgrid'); const paper = R; if (thumbIo) thumbIo.disconnect();
+    thumbIo = new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) { thumbIo.unobserve(e.target); drawThumb(paper, e.target); } }, { root: g, rootMargin: '300px 0px' });
+    for (let n = 1; n <= R.pdf.numPages; n++) {
+      const b = el('button', { type: 'button' }); b.dataset.n = n; const cv = el('canvas'); cv.width = 320; cv.height = Math.round(320 * R.base.height / R.base.width);
+      b.append(cv, el('span')); b.onclick = () => { hideGrid(); setCur(n, true); }; g.append(b); thumbIo.observe(b);
+    }
+  }
+  async function drawThumb(paper, b) {
+    try {
+      const page = await paper.pdf.getPage(+b.dataset.n); const vp = page.getViewport({ scale: 320 / page.getViewport({ scale: 1 }).width }); const cv = b.querySelector('canvas');
+      cv.width = Math.floor(vp.width); cv.height = Math.floor(vp.height); await page.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
+    } catch (e) { /* paper was closed while drawing */ }
+  }
+  function showGrid() {
+    if (!R) return; const g = $r('#rgrid'); g.style.top = $r('#rbody').offsetTop + 'px'; g.style.display = 'grid';
+    $r('#rpanel').classList.remove('show'); bar.style.display = 'none'; getSelection().removeAllRanges();
+    if (!g.children.length) buildGrid();
+    for (const b of g.children) { const n = +b.dataset.n; const k = R.marks.filter(m => m.page === n).length; b.querySelector('span').textContent = 'Page ' + n + (k ? ' · ' + k + (k === 1 ? ' remark' : ' remarks') : ''); b.classList.toggle('cur', n === R.cur); }
+    $r('#rthumbs').setAttribute('aria-pressed', 'true'); $r('#rthumbs').textContent = '✕ Hide pages'; g.children[R.cur - 1].scrollIntoView({ block: 'nearest' });
+  }
+  $r('#rthumbs').onclick = () => $r('#rgrid').style.display === 'grid' ? hideGrid() : showGrid();
+
   // ----- marks on the page -----
   const sorted = () => R.marks.slice().sort((a, b) => a.page - b.page || a.id - b.id);
   function drawMarks() {
@@ -145,11 +177,30 @@ body.voice #reader{display:none!important}
       for (const r of (m.kind === 'circle' ? circleBox(m.rects || []) : (m.rects || []))) { const d = el('div', { className: 'rm ' + m.kind + (m.color ? ' ' + m.color : '') }); Object.assign(d.style, { left: r[0] * 100 + '%', top: r[1] * 100 + '%', width: r[2] * 100 + '%', height: r[3] * 100 + '%' }); p.ml.append(d); }
       if (m.comment || m.question) {
         const r0 = (m.rects || [])[0]; const pin = el('button', { type: 'button', className: 'rpin' + (m.question ? ' q' : ''), textContent: (m.question ? '❓' : '💬') + idx.get(m.id) });
-        if (r0) { pin.style.left = Math.min(94, (r0[0] + r0[2]) * 100) + '%'; pin.style.top = r0[1] * 100 + '%'; } else { const k = stack[m.page] = (stack[m.page] || 0) + 1; pin.style.right = '6px'; pin.style.top = (4 + (k - 1) * 30) + 'px'; }
-        pin.onclick = () => editMark(m); p.ml.append(pin);
+        if (m.pin) placePin(pin, m.pin); else if (r0) { pin.style.left = Math.min(94, (r0[0] + r0[2]) * 100) + '%'; pin.style.top = r0[1] * 100 + '%'; } else { const k = stack[m.page] = (stack[m.page] || 0) + 1; pin.style.right = '6px'; pin.style.top = (4 + (k - 1) * 30) + 'px'; }
+        draggable(pin, m, p); p.ml.append(pin);
       }
     }
     renderList(idx);
+  }
+  // where a moved number sits, as fractions of the page, kept just inside its edges
+  const placePin = (pin, at) => { pin.style.right = 'auto'; pin.style.left = 'min(' + at[0] * 100 + '%, calc(100% - 34px))'; pin.style.top = 'min(' + at[1] * 100 + '%, calc(100% - 28px))'; };
+  // a tap opens the comment; press and drag moves the number to the spot it refers to
+  function draggable(pin, m, p) {
+    let s = null, moved = false;
+    pin.title = 'Tap to open, or drag to move';
+    pin.onpointerdown = e => { if (e.button) return; e.preventDefault(); moved = false; s = { x: e.clientX, y: e.clientY, l: pin.offsetLeft, t: pin.offsetTop }; try { pin.setPointerCapture(e.pointerId); } catch (x) {} };
+    pin.onpointermove = e => {
+      if (!s) return; const dx = e.clientX - s.x, dy = e.clientY - s.y; if (!moved && Math.hypot(dx, dy) < 6) return; moved = true; pin.classList.add('drag'); pin.style.right = 'auto';
+      pin.style.left = Math.max(0, Math.min(p.d.clientWidth - pin.offsetWidth, s.l + dx)) + 'px'; pin.style.top = Math.max(0, Math.min(p.d.clientHeight - pin.offsetHeight, s.t + dy)) + 'px';
+    };
+    pin.onpointerup = async () => {
+      if (!s) return; s = null; if (!moved) return; pin.classList.remove('drag');
+      const was = m.pin; m.pin = [pin.offsetLeft / p.d.clientWidth, pin.offsetTop / p.d.clientHeight];
+      try { await jpost('/api/board/marks/' + m.id, { pin: m.pin }, 'PATCH'); placePin(pin, m.pin); } catch (e) { m.pin = was; drawMarks(); toast('Could not save the new position: ' + e.message); }
+    };
+    pin.onpointercancel = () => { if (s) { s = null; moved = false; drawMarks(); } };
+    pin.onclick = () => { if (moved) { moved = false; return; } editMark(m); };
   }
   function renderList(idx) {
     const L = $r('#rlist'); L.innerHTML = ''; $r('#rmarks').textContent = '📋 My remarks (' + R.marks.length + ')';
@@ -275,6 +326,7 @@ body.voice #reader{display:none!important}
     if ((m = /^open (.+)$/.exec(t)) && !/^(my|the) (notes|reminders)/.test(m[1])) { const p = findPaper(m[1]); if (!p) return null; if (!p.has_pdf) return 'There is no reading copy of ' + label(p) + ' yet. Ask the administrator to load the PDF again.'; await openPaper(p.id); return 'Opened ' + label(p) + '.'; }
     if (/^(list|read) (the )?board papers$/.test(t)) return papersCache.length ? papersCache.map((p, i) => (i + 1) + ', ' + label(p)).join('. ') : 'No board papers are loaded.';
     if (!R || !root.classList.contains('show')) return null;
+    if (R && /^(show |see )?(all )?(the )?(pages|slides|thumbnails)$/.test(t)) { showGrid(); return 'Here are all the pages. Tap one to go to it.'; }
     if (/^close (the )?(paper|reader)$/.test(t)) { close(); return 'Closed.'; }
     if ((m = /^(?:go to |turn to |show )?page (\d+|[a-z]+)$/.exec(t)) && num(m[1])) { const n = num(m[1]); if (n < 1 || n > R.pdf.numPages) return 'This paper has ' + R.pdf.numPages + ' pages.'; setCur(n, true); return 'Page ' + n + '.'; }
     if (/^next page$/.test(t)) { setCur(R.cur + 1, true); return 'Page ' + R.cur + '.'; } if (/^(previous|back) page$/.test(t)) { setCur(R.cur - 1, true); return 'Page ' + R.cur + '.'; }
@@ -313,7 +365,7 @@ body.voice #reader{display:none!important}
   $r('#rsto').onchange = () => { $r('#rsgo').disabled = true; pendingSend = null; };
 
   // ----- header controls -----
-  function close() { document.body.classList.remove('reading'); root.classList.remove('show'); bar.style.display = 'none'; $r('#rpanel').classList.remove('show'); $r('#rpop').style.display = 'none'; $r('#rsend').style.display = 'none'; R = null; $r('#rbody').innerHTML = ''; }
+  function close() { hideGrid(); document.body.classList.remove('reading'); root.classList.remove('show'); bar.style.display = 'none'; $r('#rpanel').classList.remove('show'); $r('#rpop').style.display = 'none'; $r('#rsend').style.display = 'none'; R = null; $r('#rbody').innerHTML = ''; }
   $r('#rclose').onclick = close;
   sortText(); $r('#rsort').onclick = () => { sortBy = sortBy === 'alpha' ? 'added' : 'alpha'; try { localStorage.setItem('boardSort', sortBy); } catch (e) {} showList(); };
   $r('#rsel2').onchange = e => { if (e.target.value) openPaper(+e.target.value); };

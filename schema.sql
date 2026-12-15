@@ -307,3 +307,4 @@ CREATE INDEX IF NOT EXISTS library_items_owner ON library_items (owner_id, sourc
 CREATE INDEX IF NOT EXISTS library_items_tsv ON library_items USING GIN (tsv);
 UPDATE access_classes SET areas = array_append(areas, 'library') WHERE code='board' AND NOT ('library' = ANY(areas)) AND NOT EXISTS (SELECT 1 FROM schema_flags WHERE flag='library_area_done');   -- once only: the Board class gets My library (change it afterwards in Admin -> Users)
 INSERT INTO schema_flags(flag) VALUES ('library_area_done') ON CONFLICT DO NOTHING;
+ALTER TABLE board_marks ADD COLUMN IF NOT EXISTS pin JSONB;   -- v1.19.14: where the person dragged a comment's number, [x,y] as fractions of the page
